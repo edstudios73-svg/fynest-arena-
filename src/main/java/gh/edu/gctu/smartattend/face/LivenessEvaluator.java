@@ -4,8 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Active liveness: the server issues a random sequence of head poses (CENTER / LEFT / RIGHT) and
- * checks that the captured frames follow it.
+ * Liveness. Current challenges are front-face only (a burst of CENTER frames: facing the camera,
+ * distinct, same person). The older head-turn sequence (CENTER / LEFT / RIGHT) is still understood.
  *
  * Why this resists the common attacks:
  *  - Printed photo / photo on another screen: a flat image tilted in front of the camera keeps the
@@ -22,6 +22,8 @@ public final class LivenessEvaluator {
     public static final double CENTER_MAX = 0.18;
     public static final double TURN_MIN = 0.15;
     public static final double MIN_SPREAD = 0.32;
+    /** Front-face-only checks: the face just has to be roughly towards the camera. */
+    public static final double FRONT_MAX = 0.35;
 
     private LivenessEvaluator() {}
 
@@ -37,11 +39,17 @@ public final class LivenessEvaluator {
             min = Math.min(min, y);
             max = Math.max(max, y);
             switch (steps.get(i)) {
-                case "CENTER" -> { if (Math.abs(y) > CENTER_MAX) return new Result(false, "NOT_FACING_CAMERA"); }
+                case "CENTER" -> { if (Math.abs(y) > FRONT_MAX) return new Result(false, "NOT_FACING_CAMERA"); }
                 case "LEFT" -> left.add(y);
                 case "RIGHT" -> right.add(y);
                 default -> { return new Result(false, "UNKNOWN_STEP"); }
             }
+        }
+        if (left.isEmpty() && right.isEmpty()) {
+            // Front-face-only challenge: every frame roughly facing the camera. (Frames must also be
+            // distinct, single-use and the same person — checked by FaceService.)
+            for (double y : yaws) if (Math.abs(y) > FRONT_MAX) return new Result(false, "NOT_FACING_CAMERA");
+            return new Result(true, null);
         }
         if (left.isEmpty() || right.isEmpty()) return new Result(false, "INCOMPLETE_SEQUENCE");
         // The sign convention depends on whether the camera stream is mirrored, so we derive it from

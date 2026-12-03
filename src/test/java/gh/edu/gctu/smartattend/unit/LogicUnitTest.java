@@ -25,8 +25,16 @@ class LogicUnitTest {
         var steps = List.of("CENTER", "LEFT", "RIGHT", "CENTER");
         assertFalse(LivenessEvaluator.evaluate(steps, List.of(0.0, 0.01, -0.01, 0.0)).passed(), "static photo");
         assertFalse(LivenessEvaluator.evaluate(steps, List.of(0.0, 0.33, 0.31, 0.0)).passed(), "same direction twice");
-        assertFalse(LivenessEvaluator.evaluate(steps, List.of(0.3, 0.33, -0.31, 0.0)).passed(), "not facing camera at start");
+        assertFalse(LivenessEvaluator.evaluate(steps, List.of(0.4, 0.33, -0.31, 0.0)).passed(), "not facing camera at start");
         assertFalse(LivenessEvaluator.evaluate(steps, List.of(0.0, 0.33, -0.31)).passed(), "missing frame");
+    }
+
+    @Test
+    void frontFaceOnlyNeedsTheFaceTowardsTheCamera() {
+        var steps = List.of("CENTER", "CENTER", "CENTER");
+        assertTrue(LivenessEvaluator.evaluate(steps, List.of(0.02, -0.05, 0.1)).passed());
+        assertTrue(LivenessEvaluator.evaluate(steps, List.of(0.25, 0.2, 0.3)).passed(), "slightly off-centre is fine");
+        assertFalse(LivenessEvaluator.evaluate(steps, List.of(0.02, 0.6, 0.0)).passed(), "looking away");
     }
 
     @Test

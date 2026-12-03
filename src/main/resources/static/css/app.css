@@ -469,3 +469,65 @@ code.secret { display: block; font-size: 1.25rem; padding: .8rem; background: va
 .face-stage .instruction { font-size: clamp(1.4rem, 5.5cqw, 2.2rem); padding: 1.6rem 1rem calc(1.6rem + env(safe-area-inset-bottom)); }
 .face-stage .arrow { top: 45%; transform: translateY(-50%); font-size: clamp(4rem, 14cqw, 7rem); }
 @media (prefers-reduced-motion: reduce) { .face-stage .oval { animation: none; } }
+
+/* ---------- Face check: animated full-screen scanner (front face only) ---------- */
+@property --fs-a { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+.face-stage.fs { display: grid; grid-template-rows: auto 1fr auto; justify-items: center; align-items: center; gap: .5rem;
+  height: min(86vh, 860px); padding: 1rem 1rem 1.4rem; border-radius: var(--r-lg); overflow: hidden; color: #fff;
+  background: radial-gradient(120% 80% at 50% 35%, #1D1747 0%, #0D0B22 55%, #07060F 100%); --fs-c1: #8B5CF6; --fs-c2: #22D3EE; }
+.face-stage.fs.full { position: fixed; inset: 0; z-index: 1000; width: 100vw; height: 100vh; height: 100dvh; border-radius: 0; margin: 0; padding-bottom: calc(1.4rem + env(safe-area-inset-bottom)); }
+.fs-top { padding-top: env(safe-area-inset-top); }
+.fs-badge { display: inline-flex; align-items: center; gap: .45rem; padding: .45rem .9rem; border-radius: 999px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14); font-weight: 700; font-size: .9rem; letter-spacing: .02em; }
+.fs-badge svg { width: 18px; height: 18px; }
+.fs-frame { position: relative; width: min(84vw, 58vh, 520px); aspect-ratio: 1 / 1.12; }
+.fs-ring { position: absolute; inset: -5px; border-radius: 30%; padding: 5px;
+  background: conic-gradient(from var(--fs-a), var(--fs-c1), var(--fs-c2), transparent 38%, var(--fs-c1) 62%, var(--fs-c2), var(--fs-c1));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  filter: drop-shadow(0 0 14px rgba(139,92,246,.55)); animation: fs-spin 2.4s linear infinite; }
+@keyframes fs-spin { to { --fs-a: 360deg; } }
+.fs-window { position: absolute; inset: 0; border-radius: 30%; overflow: hidden; background: #0A0820; }
+.fs-window video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); filter: saturate(1.05) contrast(1.03); transition: filter .4s, opacity .4s; }
+.fs-oval { position: absolute; left: 50%; top: 48%; width: 64%; aspect-ratio: 4 / 5; transform: translate(-50%, -50%); border-radius: 50%;
+  border: 2px dashed rgba(196,181,253,.55); box-shadow: 0 0 0 999px rgba(13,11,34,.28); transition: opacity .3s, border-color .3s; }
+.fs-mesh { position: absolute; inset: 0; opacity: 0; transition: opacity .4s;
+  background-image: radial-gradient(rgba(165,243,252,.9) 1.4px, transparent 1.6px); background-size: 16px 16px;
+  -webkit-mask: radial-gradient(ellipse 34% 42% at 50% 48%, #000 60%, transparent 100%); mask: radial-gradient(ellipse 34% 42% at 50% 48%, #000 60%, transparent 100%); }
+.fs-line { position: absolute; left: 6%; right: 6%; top: 8%; height: 3px; opacity: 0; border-radius: 3px;
+  background: linear-gradient(90deg, transparent, var(--fs-c2), #fff, var(--fs-c2), transparent); box-shadow: 0 0 18px 4px rgba(34,211,238,.6); }
+.fs-result { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; transition: opacity .25s; background: rgba(7,6,15,.35); }
+.fs-result svg { grid-area: 1 / 1; width: 46%; height: 46%; fill: none; stroke: #fff; stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 10px rgba(255,255,255,.6)); display: none; }
+.fs-result path { stroke-dasharray: 60; stroke-dashoffset: 60; }
+.fs-dot { position: absolute; width: 8px; height: 8px; border-radius: 50%; background: #fff; box-shadow: 0 0 10px #fff; offset-path: inset(-5px round 30%); animation: fs-orbit 3.2s linear infinite; }
+.fs-dot.d2 { animation-delay: -1.07s; } .fs-dot.d3 { animation-delay: -2.13s; }
+@keyframes fs-orbit { from { offset-distance: 0%; } to { offset-distance: 100%; } }
+.fs-text { text-align: center; min-height: 4.6rem; }
+.face-stage.fs .instruction { position: static; background: none; padding: 0; font-size: clamp(1.5rem, 6vw, 2.1rem); font-weight: 800; letter-spacing: -.01em; }
+.fs-sub { margin-top: .35rem; color: rgba(226,232,240,.75); font-size: 1rem; }
+/* states */
+.fs[data-state="scanning"] .fs-mesh { opacity: .85; animation: fs-mesh 1.2s ease-in-out infinite alternate; }
+.fs[data-state="scanning"] .fs-line { opacity: 1; animation: fs-sweep 1.15s ease-in-out infinite alternate; }
+.fs[data-state="scanning"] .fs-oval { border-color: rgba(103,232,249,.85); }
+@keyframes fs-sweep { to { top: 90%; } }
+@keyframes fs-mesh { to { opacity: .45; } }
+.fs[data-state="verifying"] .fs-ring { animation-duration: .9s; }
+.fs[data-state="verifying"] .fs-mesh { opacity: .6; }
+.fs[data-state="verifying"] video { filter: blur(2px) brightness(.8); }
+.fs[data-state="verifying"] .fs-oval { opacity: 0; }
+.fs[data-state="success"], .fs[data-state="failed"] { --fs-c1: #34D399; --fs-c2: #5EEAD4; }
+.fs[data-state="failed"] { --fs-c1: #F87171; --fs-c2: #FB923C; }
+.fs[data-state="success"] .fs-ring, .fs[data-state="failed"] .fs-ring { animation: none; background: linear-gradient(135deg, var(--fs-c1), var(--fs-c2)); filter: drop-shadow(0 0 22px var(--fs-c1)); }
+.fs[data-state="success"] .fs-result, .fs[data-state="failed"] .fs-result { opacity: 1; }
+.fs[data-state="success"] .fs-check, .fs[data-state="failed"] .fs-cross { display: block; }
+.fs[data-state="success"] .fs-result path, .fs[data-state="failed"] .fs-result path { animation: fs-draw .45s .1s ease-out forwards; }
+.fs[data-state="success"] video, .fs[data-state="failed"] video { filter: blur(3px) brightness(.6); }
+.fs[data-state="success"] .fs-oval, .fs[data-state="failed"] .fs-oval, .fs[data-state="success"] .fs-dot, .fs[data-state="failed"] .fs-dot { opacity: 0; }
+.fs[data-state="failed"] .fs-frame { animation: fs-shake .4s; }
+@keyframes fs-draw { to { stroke-dashoffset: 0; } }
+@keyframes fs-shake { 20%, 60% { transform: translateX(-10px); } 40%, 80% { transform: translateX(10px); } }
+@media (prefers-reduced-motion: reduce) {
+  .fs-ring, .fs-dot, .fs[data-state="scanning"] .fs-line, .fs[data-state="scanning"] .fs-mesh, .fs[data-state="failed"] .fs-frame { animation: none !important; }
+  .fs[data-state="scanning"] .fs-line { top: 50%; }
+}
+.fs-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); transition: filter .4s; }
+.fs[data-state="verifying"] .fs-still { filter: blur(2px) brightness(.8); }
+.fs[data-state="success"] .fs-still, .fs[data-state="failed"] .fs-still { filter: blur(3px) brightness(.6); }

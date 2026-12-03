@@ -50,17 +50,12 @@ public class FaceService {
         }
     }
 
-    /** Create a single-use random pose challenge. */
+    /** Create a single-use face challenge (front face, a short burst of frames). */
     public Map<String, Object> createChallenge(UUID studentId, String purpose) {
         requireAvailable();
         limiter.check("face-challenge", studentId.toString(), 20, 3600);
-        List<String> turns = new ArrayList<>(List.of("LEFT", "RIGHT"));
-        Collections.shuffle(turns, new java.security.SecureRandom());
-        if (Crypto.randomInt(2) == 1) turns.add(Crypto.randomInt(2) == 0 ? "LEFT" : "RIGHT");
-        List<String> steps = new ArrayList<>();
-        steps.add("CENTER");
-        steps.addAll(turns);
-        steps.add("CENTER");
+        // Front face only: a short burst of frames while the student looks at the camera (no head turns).
+        List<String> steps = List.of("CENTER", "CENTER", "CENTER");
         UUID id = db.insertReturningId("""
                 INSERT INTO face_challenges(student_id, purpose, steps, expires_at)
                 VALUES (:s, :p, string_to_array(:steps, ','), now() + interval '150 seconds') RETURNING id""",
@@ -206,9 +201,9 @@ public class FaceService {
         if (failure == null) return null;
         if (failure.startsWith("LIVENESS_")) {
             return switch (failure) {
-                case "LIVENESS_NOT_FACING_CAMERA" -> "Liveness check failed: please look straight at the camera when asked.";
+                case "LIVENESS_NOT_FACING_CAMERA" -> "Look straight at the camera and try again.";
                 case "LIVENESS_HEAD_TURN_NOT_DETECTED" -> "Liveness check failed: we could not detect the head turns. Turn your head clearly when prompted.";
-                case "LIVENESS_IDENTITY_CHANGED" -> "Liveness check failed: the face changed during the check.";
+                case "LIVENESS_IDENTITY_CHANGED" -> "Keep only your face in the frame and try again.";
                 default -> "Liveness check failed. Please try again.";
             };
         }
@@ -219,7 +214,7 @@ public class FaceService {
             case "TOO_DARK" -> "It's too dark. Move to a brighter place.";
             case "TOO_BRIGHT" -> "Too much light. Avoid strong light behind or in front of you.";
             case "TOO_BLURRY" -> "The image is blurry. Hold your phone steady.";
-            case "FACE_MISMATCH" -> "Facial verification failed: the face does not match the enrolled student.";
+            case "FACE_MISMATCH" -> "This face doesn't match the face saved for this index number.";
             case "FACE_LOCKED_MISMATCH" -> "A face is already locked to this index number and yours does not match it. Only that student can register. If this is your index number, see the administrator.";
             case "INCONSISTENT_CAPTURE" -> "Capture was inconsistent. Please try again in good lighting.";
             case "REPLAYED_FRAME" -> "Duplicate frames detected. Please retry the live check.";

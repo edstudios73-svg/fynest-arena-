@@ -11,7 +11,7 @@
 
   /* ---------- face step (shared) ---------- */
   function faceStep({ title, challengePath, uploadPath, onPass, error }) {
-    screen(`<h1 class="h2">${esc(title)}</h1><p class="muted">Good light, face the camera, follow the prompts.</p>
+    screen(`<h1 class="h2">${esc(title)}</h1><p class="muted">Good light. Look straight at the camera.</p>
       ${error ? SA.alert("error", error) : ""}<div class="err"></div>
       <button class="btn block lg" id="startFace" type="button" data-busy="Starting…">Scan face</button>`);
     $("#startFace").addEventListener("click", (e) => busy(e.currentTarget, async () => {
@@ -27,6 +27,7 @@
         faceStep({ title, challengePath, uploadPath, onPass, error: ex.message });
       }
     }, $(".err", flow())));
+    if (!error) $("#startFace").click(); // start straight away; the button is there for retries
   }
 
   function indexForm({ title, button, sub, onSubmit }) {

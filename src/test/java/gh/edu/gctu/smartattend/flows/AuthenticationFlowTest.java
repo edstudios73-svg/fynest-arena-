@@ -104,7 +104,7 @@ class AuthenticationFlowTest extends IntegrationTest {
     }
 
     @Test
-    void livenessRejectsStaticPhotoReplayAndChallengeReuse() throws Exception {
+    void frontFaceCheckRejectsLookingAwayReplayAndChallengeReuse() throws Exception {
         seedStudents(1);
         verifyRegister();
         Student s = register("TEST00001", "alice");
@@ -112,27 +112,29 @@ class AuthenticationFlowTest extends IntegrationTest {
         JsonNode start = expectOk(c.post("/api/auth/student/login/start", Map.of("indexNumber", "TEST00001"))).json();
         expectOk(c.post("/api/auth/student/login/passkey", s.authenticator().get(start.path("publicKey"))));
 
-        // Static photo: the enrolled face, but no head turns at all
+        // Looking away from the camera fails the front-face check
         JsonNode ch = expectOk(c.post("/api/auth/student/login/face/challenge", null)).json();
-        double[] flat = new double[ch.path("steps").size()];
-        JsonNode r1 = expectOk(faceUpload(c, "/api/auth/student/login/face", ch, "alice", flat)).json();
+        assertEquals(3, ch.path("steps").size());
+        for (JsonNode st : ch.path("steps")) assertEquals("CENTER", st.asText(), "front face only, no head turns");
+        double[] away = new double[ch.path("steps").size()];
+        java.util.Arrays.fill(away, 0.6);
+        JsonNode r1 = expectOk(faceUpload(c, "/api/auth/student/login/face", ch, "alice", away)).json();
         assertFalse(r1.path("passed").asBoolean());
-        assertTrue(r1.path("reason").asText().startsWith("LIVENESS_"), r1.toString());
+        assertEquals("LIVENESS_NOT_FACING_CAMERA", r1.path("reason").asText(), r1.toString());
 
         // Re-using a consumed challenge is refused
         Client.Resp r2 = faceUpload(c, "/api/auth/student/login/face", ch, "alice", null);
         assertEquals(400, r2.status());
         assertEquals("FACE_CHALLENGE_INVALID", r2.code());
 
-        // Turns in the wrong order (pre-recorded video) fail
+        // The same image sent several times (a photo replay) is refused
         JsonNode ch3 = expectOk(c.post("/api/auth/student/login/face/challenge", null)).json();
-        double[] reversed = new double[ch3.path("steps").size()];
-        int i = 0;
-        for (JsonNode st : ch3.path("steps")) reversed[i++] = switch (st.asText()) { case "LEFT" -> -0.35; case "RIGHT" -> 0.35; default -> 0.0; };
-        // Reversing every turn keeps the sequence self-consistent, so also break one turn:
-        for (int k = 0; k < reversed.length; k++) if (reversed[k] != 0) { reversed[k] = 0.05; break; }
-        JsonNode r3 = expectOk(faceUpload(c, "/api/auth/student/login/face", ch3, "alice", reversed)).json();
+        byte[] one = gh.edu.gctu.smartattend.support.SyntheticFaceEngine.frame("alice", 0.02);
+        java.util.List<org.springframework.mock.web.MockMultipartFile> same = new java.util.ArrayList<>();
+        for (int k = 0; k < ch3.path("steps").size(); k++) same.add(new org.springframework.mock.web.MockMultipartFile("frames", "f" + k + ".jpg", "image/jpeg", one));
+        JsonNode r3 = expectOk(c.multipart("/api/auth/student/login/face", Map.of("challengeId", ch3.path("challengeId").asText()), same)).json();
         assertFalse(r3.path("passed").asBoolean());
+        assertEquals("REPLAYED_FRAME", r3.path("reason").asText());
         assertEquals(401, c.get("/api/me").status());
     }
 

@@ -186,7 +186,6 @@ await reg.waitForSelector("text=Given12 Family12");
 ok(!(await reg.isVisible("text=verified")), "no waiting-for-verification message");
 await reg.check("#agree");
 await reg.click("#yes");
-await reg.click("#startFace");
 await reg.waitForSelector(".face-stage video");
 const box = await reg.locator(".face-stage").boundingBox();
 const vp = reg.viewportSize();
@@ -194,6 +193,52 @@ ok(box.height > vp.height * 0.6 && box.width > vp.width * 0.85, `face camera fil
 await reg.screenshot({ path: `${SHOTS}/register-face-mobile.png` });
 await reg.waitForSelector(".alert.error", { timeout: 30000 });
 ok(/No face detected|face/i.test(await reg.textContent(".alert.error")), "fake camera (no real face) is refused by the real face engine");
+
+console.log("Real face: register, then sign in (front face only, real face engine)");
+// Fake camera videos made from public-domain portraits, with slight movement so frames differ like a live camera.
+const faceVideo = (img, out) => execFileSync("ffmpeg", ["-loglevel", "error", "-y", "-loop", "1", "-i", img, "-t", "6", "-r", "15",
+  "-vf", "scale=720:900:force_original_aspect_ratio=increase,crop=720:900,zoompan=z='1.02+0.02*sin(on/6)':x='iw/2-(iw/zoom/2)+6*sin(on/5)':y='ih/2-(ih/zoom/2)':d=1:s=720x900:fps=15,noise=alls=6:allf=t",
+  "-pix_fmt", "yuv420p", "-f", "yuv4mpegpipe", out]);
+faceVideo("src/test/resources/faces/person_a_1.jpg", `${SHOTS}/face-a.y4m`);
+faceVideo("src/test/resources/faces/person_b_1.jpg", `${SHOTS}/face-b.y4m`);
+for (const [k, v] of [["security.faceOnAttendance", "true"]]) {
+  await admin.evaluate(async ([k, v]) => SA.api("/api/admin/settings", { method: "PUT", body: { key: k, value: v } }), [k, v]);
+}
+const camBrowser = async (file) => chromium.launch({ args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream", `--use-file-for-fake-video-capture=${file}`] });
+{
+  const bA = await camBrowser(`${SHOTS}/face-a.y4m`);
+  const p = await (await bA.newContext({ ...devices["Pixel 7"], permissions: ["camera"] })).newPage();
+  const done = watch(p, "real-face register");
+  await p.goto(`${BASE}/register.html`);
+  await p.fill("#idx", "E2E000020");
+  await p.click("button:has-text('Continue')");
+  await p.check("#agree");
+  await p.click("#yes");
+  await p.waitForSelector(".fs[data-state='scanning']", { timeout: 20000 });
+  await p.screenshot({ path: `${SHOTS}/face-scanning-mobile.png` });
+  ok(!(await p.isVisible("text=/turn your head/i")), "no head-turn instructions");
+  await p.waitForSelector(".fs[data-state='success']", { timeout: 30000 });
+  await p.screenshot({ path: `${SHOTS}/face-success-mobile.png` });
+  ok(true, "registration with a real front face → Face recognised");
+  await p.waitForSelector("text=You're registered", { timeout: 20000 });
+  await p.click("a:has-text('Continue')");
+  await p.waitForURL(/student\.html/, { timeout: 20000 });
+  ok(true, "registered and signed in");
+  done();
+  await bA.close();
+}
+for (const [file, label, expectOk] of [[`${SHOTS}/face-b.y4m`, "a different person's face", false], [`${SHOTS}/face-a.y4m`, "the registered face", true]]) {
+  const br = await camBrowser(file);
+  const p = await (await br.newContext({ ...devices["Pixel 7"], permissions: ["camera"] })).newPage();
+  await p.goto(`${BASE}/login.html`);
+  await p.fill("#idx", "E2E000020");
+  await p.click("button:has-text('Continue')");
+  await p.waitForSelector(`.fs[data-state='${expectOk ? "success" : "failed"}']`, { timeout: 40000 });
+  if (!expectOk) await p.screenshot({ path: `${SHOTS}/face-failed-mobile.png` });
+  ok(true, `sign-in with ${label} → ${expectOk ? "accepted" : "refused"}`);
+  if (expectOk) { await p.waitForURL(/student\.html/, { timeout: 20000 }); ok(true, "signed in with the registered face"); }
+  await br.close();
+}
 
 adminDone(); stuDone();
 await qrBrowser.close();

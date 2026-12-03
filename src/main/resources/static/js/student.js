@@ -130,6 +130,7 @@
         faceStep(b, e.message);
       }
     });
+    if (!error) $("#go", v).click(); // start straight away; the button is there for retries
   }
 
   function codeStep(b) {
